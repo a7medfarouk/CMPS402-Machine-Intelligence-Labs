@@ -1,5 +1,6 @@
 """Implement the generic CSP algorithms, without inspecting timetable records."""
 
+from collections import deque
 from typing import Dict, List, Set, Tuple
 
 from scheduler.contracts import BinaryConstraint, Problem, UnaryConstraint
@@ -117,9 +118,51 @@ def solve(problem: Problem) -> Dict[str, str] | None:
     domains = {variable: domain.copy() for variable, domain in problem.domains.items()}      
     return solve_recursively(problem, assignment, domains)
 
+def _revise(problem: Problem, constraints_between: List, xi: str, xj: str) -> bool:
+    """Remove values from D_i that have no supporting value in D_j."""
+    revised = False
+    for x in problem.domains[xi].copy():
+        has_support = False
+        for y in problem.domains[xj]:
+            # y supports x only if ALL constraints on this pair hold together
+            if all(c.is_satisfied({xi: x, xj: y}) for c in constraints_between):
+                has_support = True
+                break
+        if not has_support:
+            problem.domains[xi].remove(x)
+            revised = True
+    return revised
+
+
 def arc_consistency(problem):
     """Run AC-3 on a binary CSP after unary filtering and report whether all domains survive."""
-    # Work on problem.domains. Each constrained pair has two directed arcs.
-    # A supporting neighbor value must satisfy all constraints on the pair together.
-    # BinaryConstraint.is_satisfied handles the endpoint order of each rule.
-    raise NotImplementedError("Implement standalone AC-3.")
+    # Group the binary constraints by (unordered) pair of endpoints, and
+    # build the neighbor sets.
+    pair_constraints: Dict[frozenset, List] = {}
+    neighbors: Dict[str, Set[str]] = {variable: set() for variable in problem.variables}
+    for constraint in problem.constraints:
+        if isinstance(constraint, BinaryConstraint):
+            a, b = constraint.variables
+            pair_constraints.setdefault(frozenset((a, b)), []).append(constraint)
+            neighbors[a].add(b)
+            neighbors[b].add(a)
+
+    # An already-empty domain means failure.
+    if not all(problem.domains[variable] for variable in problem.variables):
+        return False
+
+    # queue <- all the arcs in csp (two directed arcs per constrained pair)
+    queue = deque()
+    for xi in problem.variables:
+        for xj in problem.variables:
+            if xj in neighbors[xi]:
+                queue.append((xi, xj))
+
+    while queue:
+        xi, xj = queue.popleft()                       # REMOVE-FIRST
+        if _revise(problem, pair_constraints[frozenset((xi, xj))], xi, xj):
+            if len(problem.domains[xi]) == 0:
+                return False
+            for xk in neighbors[xi] - {xj}:
+                queue.append((xk, xi))
+    return True
