@@ -1,0 +1,5 @@
+{
+    "python.analysis.extraPaths": [
+        "./Problem Set 3/game_lab"
+    ]
+}
