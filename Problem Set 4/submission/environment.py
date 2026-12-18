@@ -3,8 +3,9 @@
 from typing import Any
 
 import gymnasium as gym
+from gymnasium import spaces
 
-from rl_lab.contracts import SLIP
+from rl_lab.contracts import COLS, MAP, MOVES, REWARDS, ROWS, SLIP, START, STEP_REWARD
 
 
 class DeliveryEnv(gym.Env[int, int]):
@@ -19,7 +20,9 @@ class DeliveryEnv(gym.Env[int, int]):
         if not 0 <= slip <= 1:
             raise ValueError("slip must be between 0 and 1.")
         self.slip = slip
-        raise NotImplementedError("Set up the action and observation spaces in DeliveryEnv.__init__.")
+        self.action_space = spaces.Discrete(4)
+        self.observation_space = spaces.Discrete(ROWS * COLS)
+        self.state = START
 
     def reset(self, *, seed: int | None = None,
               options: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
@@ -29,7 +32,9 @@ class DeliveryEnv(gym.Env[int, int]):
             seed: Gymnasium RNG seed for reproducible transitions. None keeps the current RNG.
             options: Optional reset settings from Gymnasium callers. This maze has none.
         """
-        raise NotImplementedError("Implement DeliveryEnv.reset, including Gymnasium seeding.")
+        super().reset(seed=seed)
+        self.state = START
+        return self.state, {}
 
     def step(self, action: int) -> tuple[int, float, bool, bool, dict[str, Any]]:
         """Return (next observation, reward, terminated, truncated, info).
@@ -39,4 +44,20 @@ class DeliveryEnv(gym.Env[int, int]):
 
         The info fields describe the executed direction and the outcome.
         """
-        raise NotImplementedError("Implement DeliveryEnv.step using the maze rules in Part 4.")
+        action = int(action)
+        actual = action
+        if self.np_random.random() < self.slip:
+            actual = (action + (1 if self.np_random.random() < 0.5 else -1)) % 4
+
+        row, col = divmod(self.state, COLS)
+        d_row, d_col = MOVES[actual]
+        new_row, new_col = row + d_row, col + d_col
+        if 0 <= new_row < ROWS and 0 <= new_col < COLS and MAP[new_row][new_col] != "#":
+            row, col = new_row, new_col
+        self.state = row * COLS + col
+
+        tile = MAP[row][col]
+        reward = float(REWARDS.get(tile, STEP_REWARD))
+        terminated = tile in REWARDS
+        outcome = "goal" if tile == "G" else "hazard" if tile == "X" else None
+        return self.state, reward, terminated, False, {"actual_action": actual, "outcome": outcome}

@@ -1,0 +1,8 @@
+[project]
+name = "cmps402-bonus-dqn"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["swig", "gymnasium[box2d]", "torch", "wandb", "matplotlib", "moviepy", "numpy"]
+
+[tool.uv]
+package = false

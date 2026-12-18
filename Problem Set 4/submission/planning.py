@@ -41,14 +41,16 @@ def value_iteration_sweep(model: FiniteModel, values: Sequence[float], gamma: fl
     The new values and policy are indexed by state ID. max_delta measures
     the largest absolute change from the supplied values.
     """
-    new_values = values.copy()
+    new_values = [float(value) for value in values]
     policy = [None] * len(model.states)
     max_delta = 0.0
 
     for state in model.states:
         if model.is_terminal(state):
+            new_values[state] = 0.0
+            max_delta = max(max_delta, abs(new_values[state] - values[state]))
             continue
-        
+
         q_values = action_values(model, values, state, gamma)
         best_action = max(range(len(q_values)), key=lambda a: q_values[a])
         
